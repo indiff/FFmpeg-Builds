@@ -10,6 +10,9 @@ inputs:
   tag:
     description: Tag the per-arch suffix is appended to
     default: latest
+  digest:
+    description: Optional immutable digest of the pushed image
+    default: ''
   stage:
     description: Name of the build stage, must match the one passed to merge-images
     required: true
@@ -23,9 +26,14 @@ runs:
         IMG: ${{ inputs.image }}
         ARCH: ${{ inputs.arch }}
         TAG: ${{ inputs.tag }}
+        DIGEST: ${{ inputs.digest }}
       run: |
         mkdir -p "$RUNNER_TEMP/imgrecord"
-        echo "${IMG}:${TAG}-${ARCH}" > "$RUNNER_TEMP/imgrecord/image"
+        if [[ -n "$DIGEST" ]]; then
+          echo "${IMG}@${DIGEST}" > "$RUNNER_TEMP/imgrecord/image"
+        else
+          echo "${IMG}:${TAG}-${ARCH}" > "$RUNNER_TEMP/imgrecord/image"
+        fi
         echo "shortname=${IMG##*/}" >> $GITHUB_OUTPUT
     - name: Upload image reference
       uses: actions/upload-artifact@v7

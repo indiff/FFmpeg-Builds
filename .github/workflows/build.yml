@@ -383,6 +383,7 @@ jobs:
           key: download-cache-${{ steps.dl_cache.outputs.dltagname }}
           fail-on-cache-miss: true
       - name: Build target base image
+        id: variant_build
         uses: docker/build-push-action@v7
         env:
           SOURCE_DATE_EPOCH: 0
@@ -400,6 +401,7 @@ jobs:
         with:
           image: ${{ steps.imagename.outputs.name }}
           arch: ${{ env.ARCH }}
+          digest: ${{ steps.variant_build.outputs.digest }}
           stage: variant
   merge_targets:
     name: Merge target-variant images
@@ -461,15 +463,27 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Build ffmpeg
-        run: |
-          T="$(echo -n ${{ github.token }} | sha256sum | head -c 64)" && echo -e "::add-mask::${T}\n::stop-commands::${T}"
-          ./build.sh ${{ matrix.target }} ${{ matrix.variant }}
       - name: Replace spaces in string
         id: strs
         run: |
           SLUG="${{ matrix.target }}-${{ matrix.variant }}"
           echo "artifact_slug=${SLUG// /-}" >> $GITHUB_OUTPUT
+      - name: Download image reference
+        if: ${{ github.event.inputs.buildOnly != 'true' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: imgmerge-variant-${{ steps.strs.outputs.artifact_slug }}-x86
+          path: ${{ runner.temp }}/ffbuild-image
+      - name: Build ffmpeg
+        env:
+          BUILD_ONLY: ${{ github.event.inputs.buildOnly }}
+        run: |
+          T="$(echo -n ${{ github.token }} | sha256sum | head -c 64)" && echo -e "::add-mask::${T}\n::stop-commands::${T}"
+          if [[ "$BUILD_ONLY" != 'true' ]]; then
+            export FFBUILD_IMAGE="$(<"$RUNNER_TEMP/ffbuild-image/image")"
+            [[ "$FFBUILD_IMAGE" == *@sha256:* ]]
+          fi
+          ./build.sh ${{ matrix.target }} ${{ matrix.variant }}
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
